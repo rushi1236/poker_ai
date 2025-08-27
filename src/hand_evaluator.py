@@ -1,4 +1,4 @@
-# hand_evaluator.py
+
 from typing import List, Tuple, Dict
 from collections import Counter
 

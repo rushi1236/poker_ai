@@ -1,4 +1,4 @@
-# src/run_simulations.py
+
 from engine import Engine
 from rule_bot import RuleBot
 

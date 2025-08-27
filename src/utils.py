@@ -1,4 +1,4 @@
-# src/utils.py
+
 def flatten(lst):
     """Flatten nested lists."""
     return [item for sublist in lst for item in sublist]
@@ -6,5 +6,5 @@ def flatten(lst):
 def pad_cards(cards, total=5):
     """Pad community cards to fixed length."""
     while len(cards) < total:
-        cards.append("0♠")  # placeholder
+        cards.append("0♠") 
     return cards

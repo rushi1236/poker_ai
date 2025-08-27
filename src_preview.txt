@@ -1,0 +1,578 @@
+===== src/cfr.py =====
+
+import random
+
+class CFR:
+    """
+    Counterfactual Regret Minimization for simple poker strategy.
+    """
+    def __init__(self, actions=["fold","bet"], iterations=1000):
+        self.actions = actions
+        self.iterations = iterations
+        self.regret_sum = {a:0 for a in actions}
+        self.strategy_sum = {a:0 for a in actions}
+
+    def get_strategy(self):
+        normalizing_sum = sum([max(r,0) for r in self.regret_sum.values()])
+        strategy = {}
+        for a in self.actions:
+            strategy[a] = max(self.regret_sum[a],0)/normalizing_sum if normalizing_sum>0 else 1/len(self.actions)
+        return strategy
+
+    def train(self):
+        for _ in range(self.iterations):
+            strategy = self.get_strategy()
+            # Simplified reward simulation
+            action = random.choices(self.actions, weights=strategy.values())[0]
+            reward = random.random() - 0.5  # placeholder
+            for a in self.actions:
+                self.regret_sum[a] += (reward if a==action else -reward)
+
+
+===== src/collect_data.py =====
+from engine import Engine
+from rule_bot import RuleBot
+from typing import List, Dict
+import csv
+
+class DataCollector:
+    def __init__(self, player_names: List[str], num_games: int = 1000):
+        self.player_names = player_names
+        self.num_games = num_games
+        self.data: List[Dict] = []
+
+    def simulate_game(self):
+        engine = Engine(self.player_names)
+        engine.deck.shuffle()
+        engine.deal_hole_cards()
+        engine.deal_flop()
+        engine.deal_turn()
+        engine.deal_river()
+        community = engine.community_cards
+        num_opponents = len(engine.players) - 1
+
+        for player in engine.players:
+            bot = RuleBot(player.name)
+            bot.hand = player.hand
+            action = bot.decide_action(community, min_bet=5)
+            row = {
+                # Ensure hand & community are **lists of strings**
+                "hand": list(player.hand),
+                "community": list(community),
+                "num_opponents": num_opponents,
+                "action": action
+            }
+            self.data.append(row)
+
+    def generate_dataset(self):
+        for _ in range(self.num_games):
+            self.simulate_game()
+        return self.data
+
+    def save_csv(self, filename="dataset.csv"):
+        if not self.data:
+            raise ValueError("No data to save. Run generate_dataset() first.")
+        keys = self.data[0].keys()
+        with open(filename, "w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=keys)
+            writer.writeheader()
+            writer.writerows(self.data)
+
+
+===== src/config.py =====
+
+class Config:
+    STARTING_STACK = 100
+    MIN_BET = 5
+    MAX_PLAYERS = 6
+    NUM_SIMULATIONS = 1000
+    RANDOM_SEED = 42
+
+
+===== src/deck.py =====
+from enum import Enum
+import random
+
+class Suit(Enum):
+    HEARTS = '♥'
+    DIAMONDS = '♦'
+    CLUBS = '♣'
+    SPADES = '♠'
+
+class Rank(Enum):
+    TWO = '2'
+    THREE = '3'
+    FOUR = '4'
+    FIVE = '5'
+    SIX = '6'
+    SEVEN = '7'
+    EIGHT = '8'
+    NINE = '9'
+    TEN = '10'
+    JACK = 'J'
+    QUEEN = 'Q'
+    KING = 'K'
+    ACE = 'A'
+
+class Deck:
+    def __init__(self):
+        self.cards = [f"{rank.value}{suit.value}" for suit in Suit for rank in Rank]
+        self.shuffle()
+
+    def shuffle(self):
+        random.shuffle(self.cards)
+
+    def draw(self, n=1):
+        drawn = self.cards[:n]
+        self.cards = self.cards[n:]
+        return drawn if n > 1 else drawn[0]
+
+    def __len__(self):
+        return len(self.cards)
+
+    def __repr__(self):
+        return f"Deck({self.cards})"
+
+
+
+===== src/encode.py =====
+
+from typing import List
+
+class Encoder:
+    """
+    Encode poker hand + community cards + num_opponents into numeric feature vector.
+    """
+    RANK_MAP = {'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,'J':11,'Q':12,'K':13,'A':14}
+    SUIT_MAP = {'♠':0,'♥':1,'♦':2,'♣':3}
+
+    @classmethod
+    def encode_card(cls, card: str):
+        rank, suit = card[:-1], card[-1]
+        return [cls.RANK_MAP.get(rank, 0), cls.SUIT_MAP.get(suit, 0)]
+
+    @classmethod
+    def encode_hand(cls, hand: List[str], community: List[str], num_opponents: int):
+        features = []
+        for c in hand + community:
+            features.extend(cls.encode_card(c))
+        
+        while len(features) < 14:
+            features.extend([0, 0])
+        features.append(num_opponents)
+        return features
+
+
+===== src/engine.py =====
+from deck import Deck
+
+class Engine:
+    class Player:
+        def __init__(self, name: str):
+            self.name = name
+            self.hand = []
+
+        def __repr__(self):
+            return f"Player({self.name}, hand={self.hand})"
+
+    def __init__(self, player_names):
+        self.deck = Deck()
+        self.players = [Engine.Player(name) for name in player_names]
+        self.community_cards = []
+        self.pot = 0
+
+    def deal_hole_cards(self):
+        for player in self.players:
+            cards = self.deck.draw(2)
+            player.hand = cards if isinstance(cards, list) else [cards]
+
+    def deal_flop(self):
+        cards = self.deck.draw(3)
+        self.community_cards += cards if isinstance(cards, list) else [cards]
+
+    def deal_turn(self):
+        card = self.deck.draw(1)
+        self.community_cards.append(card if isinstance(card, str) else card[0])
+
+    def deal_river(self):
+        card = self.deck.draw(1)
+        self.community_cards.append(card if isinstance(card, str) else card[0])
+
+    def show_table(self):
+        print("=== Table State ===")
+        for player in self.players:
+            print(f"{player.name} hand: {player.hand}")
+        print(f"Community cards: {self.community_cards}")
+        print(f"Deck remaining: {len(self.deck)}")
+        print(f"Pot: {self.pot}")
+
+
+===== src/hand_evaluator.py =====
+
+from typing import List, Tuple, Dict
+from collections import Counter
+
+class HandEvaluator:
+    """
+    Class to evaluate 5–7 card poker hands.
+    Usage:
+        rank, tiebreakers = HandEvaluator.evaluate_hand(cards)
+    """
+
+    RANK_STRINGS: Dict[str, int] = {
+        '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
+        '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14
+    }
+
+    SUIT_STRINGS: Dict[str, str] = {
+        '♠': 'Spades', '♥': 'Hearts', '♦': 'Diamonds', '♣': 'Clubs'
+    }
+
+    HAND_RANKS: Dict[str, int] = {
+        "High Card": 0,
+        "One Pair": 1,
+        "Two Pair": 2,
+        "Three of a Kind": 3,
+        "Straight": 4,
+        "Flush": 5,
+        "Full House": 6,
+        "Four of a Kind": 7,
+        "Straight Flush": 8,
+        "Royal Flush": 9
+    }
+
+    @classmethod
+    def parse_card(cls, card: str) -> Tuple[int, str]:
+        """Convert a card string like 'A♠' or '10♥' to (rank, suit)."""
+        if not card or len(card) < 2:
+            raise ValueError(f"Invalid card string: '{card}'")
+        if len(card) == 3:  # Handle '10' cards
+            rank_str = card[:2]
+            suit_sym = card[2]
+        else:
+            rank_str = card[0]
+            suit_sym = card[1]
+
+        if rank_str not in cls.RANK_STRINGS or suit_sym not in cls.SUIT_STRINGS:
+            raise ValueError(f"Invalid card string: '{card}'")
+
+        return cls.RANK_STRINGS[rank_str], cls.SUIT_STRINGS[suit_sym]
+
+
+
+===== src/__init__.py =====
+
+
+===== src/logger.py =====
+
+import datetime
+
+class Logger:
+    def __init__(self, logfile="log.txt"):
+        self.logfile = logfile
+
+    def log(self, message):
+        timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(self.logfile, "a") as f:
+            f.write(f"[{timestamp}] {message}\n")
+
+
+===== src/ml_bot.py =====
+
+import joblib
+from encode import Encoder
+
+class MLBot:
+    """
+    ML-based poker bot: loads trained model and predicts action.
+    """
+    def __init__(self, name: str, model_file="ml_bot.pkl"):
+        self.name = name
+        self.model = joblib.load(model_file)
+        self.hand = []
+
+    def decide_action(self, community, num_opponents: int):
+        features = Encoder.encode_hand(self.hand, community, num_opponents)
+        pred = self.model.predict([features])[0]
+        return "fold" if pred == 0 else "bet"
+
+
+===== src/monte_carlo.py =====
+
+from deck import Deck
+from hand_evaluator import HandEvaluator
+import random
+
+class MonteCarlo:
+    """
+    Monte Carlo simulator for poker hand equity estimation.
+    """
+    def __init__(self, num_simulations=1000):
+        self.num_simulations = num_simulations
+
+    def simulate(self, hand, community, num_opponents):
+        """
+        Simulate outcomes and return win percentage for given hand.
+        """
+        wins = 0
+        for _ in range(self.num_simulations):
+            deck = Deck()
+            # Remove known cards from deck
+            for c in hand + community:
+                if c in deck.cards:
+                    deck.cards.remove(c)
+            deck.shuffle()
+
+            # Deal random hands to opponents
+            opponents_hands = [deck.draw(2) for _ in range(num_opponents)]
+            # Complete community cards if less than 5
+            current_community = community.copy()
+            while len(current_community) < 5:
+                current_community.append(deck.draw(1))
+
+            # Evaluate all hands
+            hand_rank, _ = HandEvaluator.evaluate_hand(hand + current_community)
+            opponent_ranks = [HandEvaluator.evaluate_hand(h + current_community)[0] for h in opponents_hands]
+
+            if all(hand_rank >= r for r in opponent_ranks):
+                wins += 1
+
+        return wins / self.num_simulations
+
+
+===== src/rl_bot.py =====
+
+"""
+Tabular Q-learning RLBot.
+
+- decide_action(community_cards, num_opponents) -> "fold" | "bet"
+- observe(reward, next_community_cards, num_opponents, done)
+- save(path) and classmethod load(path) -> RLBot instance
+"""
+
+from __future__ import annotations
+import os
+import pickle
+import random
+from typing import Dict, Tuple, List, Optional
+
+try:
+    from hand_evaluator import HandEvaluator
+except Exception:
+  
+    from .hand_evaluator import HandEvaluator 
+
+class RLBot:
+    ACTIONS = ["fold", "bet"]
+
+    def __init__(
+        self,
+        name: str = "RLBot",
+        epsilon: float = 0.1,
+        alpha: float = 0.3,
+        gamma: float = 0.95,
+        q_init: float = 0.0,
+        seed: Optional[int] = None,
+    ) -> None:
+        self.name = name
+        self.hand: List[str] = []
+
+        # RL hyperparams
+        self.epsilon = float(epsilon)
+        self.alpha = float(alpha)
+        self.gamma = float(gamma)
+        self.q_init = float(q_init)
+
+        self._rng = random.Random(seed)
+
+        # q_table: key -> [q_for_fold, q_for_bet]
+        self.q_table: Dict[Tuple[int, int, int], List[float]] = {}
+
+        # cached transition for single-step update
+        self._last_state: Optional[Tuple[int, int, int]] = None
+        self._last_action: Optional[int] = None
+
+
+===== src/rl_train.py =====
+
+"""
+Training helper exposing `train_rl_bot(episodes, save_path)`.
+
+This is intentionally small and deterministic for tests:
+ - plays two-player hands (RL vs RuleBot)
+ - computes a simple reward: +1 win, 0 tie, -1 loss
+ - calls rl.observe(..., done=True) after each hand
+ - saves q-table to save_path and returns the trained RLBot
+"""
+
+from __future__ import annotations
+import os
+import random
+from typing import Optional
+
+try:
+    from rl_bot import RLBot
+    from rule_bot import RuleBot
+    from engine import Engine
+    from hand_evaluator import HandEvaluator
+except Exception:
+    from .rl_bot import RLBot  
+    from .rule_bot import RuleBot  
+    from .engine import Engine  
+    from .hand_evaluator import HandEvaluator  
+
+
+def _compare_hands(hand1, hand2, community):
+    r1, t1 = HandEvaluator.evaluate_hand(hand1 + community)
+    r2, t2 = HandEvaluator.evaluate_hand(hand2 + community)
+    if r1 > r2:
+        return 1
+    if r2 > r1:
+        return -1
+    if t1 > t2:
+        return 1
+    if t2 > t1:
+        return -1
+    return 0
+
+
+def play_one_hand(rl: RLBot, opponent: RuleBot) -> float:
+    """
+    Play a single full-deal hand and return reward for RL: +1 win, 0 tie, -1 loss.
+    """
+    engine = Engine(["RL", "OPP"])
+    engine.deck.shuffle()
+    engine.deal_hole_cards()
+    engine.deal_flop()
+
+
+===== src/rule_bot.py =====
+# ============================================
+# 🃏 rule_bot.py
+# Simple Rule-Based Poker Bot
+# ============================================
+
+from typing import List
+from engine import Engine
+from hand_evaluator import HandEvaluator
+
+# ---------------------------
+# 1️⃣ RuleBot class
+# ---------------------------
+class RuleBot:
+    """
+    Simple rule-based bot:
+    - Bets if hand is One Pair or better
+    - Folds if only High Card
+    """
+    def __init__(self, name: str):
+        self.name = name
+        self.hand: List[str] = []
+        self.stack: int = 100  # starting chips
+
+    def decide_action(self, community_cards: List[str], min_bet: int) -> str:
+        all_cards = self.hand + community_cards
+        rank, tiebreaker = HandEvaluator.evaluate_hand(all_cards)
+        if rank >= HandEvaluator.HAND_RANKS["One Pair"]:
+            return "bet"
+        return "fold"
+
+# ---------------------------
+# 2️⃣ Game simulation
+# ---------------------------
+def play_simple_round(player_names: List[str], min_bet: int = 5):
+    engine = Engine(player_names)
+    engine.deck.shuffle()
+    engine.deal_hole_cards()
+    engine.deal_flop()
+    engine.deal_turn()
+    engine.deal_river()
+
+    print("\n--- Players' hands ---")
+    for player in engine.players:
+        print(f"{player.name} hand:", player.hand)
+
+    print("\nCommunity cards:", engine.community_cards)
+
+    print("\n--- RuleBot Actions ---")
+    for player in engine.players:
+        bot = RuleBot(player.name)
+
+
+===== src/run_simulation.py =====
+
+from engine import Engine
+from rule_bot import RuleBot
+
+class Simulator:
+    def __init__(self, player_names, num_games=100):
+        self.player_names = player_names
+        self.num_games = num_games
+
+    def run(self):
+        results = []
+        for _ in range(self.num_games):
+            engine = Engine(self.player_names)
+            engine.deck.shuffle()
+            engine.deal_hole_cards()
+            engine.deal_flop()
+            engine.deal_turn()
+            engine.deal_river()
+            game_result = {p.name:p.hand for p in engine.players}
+            results.append(game_result)
+        return results
+
+
+===== src/train_model.py =====
+
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+import joblib
+from encode import Encoder
+
+class Trainer:
+    """
+    Train a supervised ML model for poker action prediction.
+    """
+    def __init__(self, dataset_csv="dataset.csv"):
+        self.dataset_csv = dataset_csv
+        self.model = RandomForestClassifier(n_estimators=100, random_state=42)
+
+    def load_data(self):
+        df = pd.read_csv(self.dataset_csv)
+        X = [
+            Encoder.encode_hand(
+                row["hand"].strip("[]").replace("'", "").split(", "),
+                row["community"].strip("[]").replace("'", "").split(", "),
+                int(row["num_opponents"])
+            )
+            for _, row in df.iterrows()
+        ]
+        y = df["action"].map({"fold":0, "bet":1}).values
+        return X, y
+
+    def train(self):
+        X, y = self.load_data()
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+        self.model.fit(X_train, y_train)
+        print("Training accuracy:", self.model.score(X_test, y_test))
+        return self.model
+
+    def save_model(self, filename="ml_bot.pkl"):
+        joblib.dump(self.model, filename)
+
+
+===== src/utils.py =====
+
+def flatten(lst):
+    """Flatten nested lists."""
+    return [item for sublist in lst for item in sublist]
+
+def pad_cards(cards, total=5):
+    """Pad community cards to fixed length."""
+    while len(cards) < total:
+        cards.append("0♠") 
+    return cards
+
+

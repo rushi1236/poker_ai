@@ -1,4 +1,4 @@
-# src/encode.py
+
 from typing import List
 
 class Encoder:
@@ -18,7 +18,7 @@ class Encoder:
         features = []
         for c in hand + community:
             features.extend(cls.encode_card(c))
-        # Pad to fixed length (2 hole + 5 community cards * 2 features = 14)
+        
         while len(features) < 14:
             features.extend([0, 0])
         features.append(num_opponents)

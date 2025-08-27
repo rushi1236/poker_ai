@@ -1,15 +1,8 @@
-# ============================================
-# 🃏 rule_bot.py
-# Simple Rule-Based Poker Bot
-# ============================================
 
 from typing import List
 from engine import Engine
 from hand_evaluator import HandEvaluator
 
-# ---------------------------
-# 1️⃣ RuleBot class
-# ---------------------------
 class RuleBot:
     """
     Simple rule-based bot:
@@ -28,9 +21,6 @@ class RuleBot:
             return "bet"
         return "fold"
 
-# ---------------------------
-# 2️⃣ Game simulation
-# ---------------------------
 def play_simple_round(player_names: List[str], min_bet: int = 5):
     engine = Engine(player_names)
     engine.deck.shuffle()
@@ -54,10 +44,6 @@ def play_simple_round(player_names: List[str], min_bet: int = 5):
 
     engine.show_table()
 
-
-# ---------------------------
-# 3️⃣ Run a test round
-# ---------------------------
 if __name__ == "__main__":
     player_names = ["Alice", "Bob", "Charlie"]
     play_simple_round(player_names)

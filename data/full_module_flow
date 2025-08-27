@@ -1,0 +1,33 @@
+// Poker Bot Full Module Flow
+digraph {
+	rankdir=LR size=12
+	Deck [label="Deck
+(Shuffles & draws cards)"]
+	Engine [label="Engine
+(Handles players, deals, table state)"]
+	HE [label="HandEvaluator
+(Evaluates 7-card hands)"]
+	RB [label="RuleBot
+(Simple rule-based decisions)"]
+	MC [label="MonteCarlo
+(Simulates outcomes & equity)"]
+	DC [label="DataCollector
+(Generates dataset for ML)"]
+	ENC [label="Encoder
+(Encodes cards & game state)"]
+	TR [label="Trainer
+(Trains ML model from dataset)"]
+	ML [label="MLBot
+(Predicts actions with trained model)"]
+	Deck -> Engine [label="Deck used to deal cards"]
+	Engine -> RB [label="Players & community cards"]
+	Engine -> MC [label="Game state for Monte Carlo"]
+	RB -> MC [label="RuleBot actions fed into MC"]
+	MC -> DC [label="Simulation outcomes → DataCollector"]
+	DC -> ENC [label="Encode raw data"]
+	ENC -> TR [label="Feature vectors + labels"]
+	TR -> ML [label="Trained model for MLBot"]
+	Engine -> HE [label="HandEvaluator evaluates hands"]
+	RB -> HE [label="RuleBot uses hand strength"]
+	ML -> Engine [label="MLBot decides actions in Engine"]
+}

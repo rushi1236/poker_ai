@@ -17,7 +17,6 @@ class Engine:
 
     def deal_hole_cards(self):
         for player in self.players:
-            # Always store **list of strings**
             cards = self.deck.draw(2)
             player.hand = cards if isinstance(cards, list) else [cards]
 

@@ -1,7 +1,6 @@
 from enum import Enum
 import random
 
-# 🔹 Move Suit & Rank outside Deck
 class Suit(Enum):
     HEARTS = '♥'
     DIAMONDS = '♦'

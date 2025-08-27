@@ -1,4 +1,4 @@
-# src/config.py
+
 class Config:
     STARTING_STACK = 100
     MIN_BET = 5
