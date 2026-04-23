@@ -1,0 +1,15 @@
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      HF_MODEL_REPO: Rushisagar221/pokerforge-bots
+      POKERFORGE_REQUIRE_MODELS: "0"
+    volumes:
+      - ./data/models:/app/backend/data/models:ro
+      - ./data/eval:/app/backend/data/eval:ro
+      - ./logs:/app/backend/logs

@@ -1,0 +1,58 @@
+# Git and editor noise
+.git/
+.github/
+.codex/
+.vscode/
+.idea/
+
+# Python caches and local envs
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+venv/
+.venv/
+myenv*/
+.pytest_cache/
+
+# Node build artifacts
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+out/
+frontend/out/
+
+# Logs and generated runtime output
+logs/
+backend/logs/
+*.log
+
+# Training artifacts that should live on Hugging Face, not inside Docker layers
+backend/data/models/**/*.zip
+backend/data/models/**/tb/
+backend/data/models/**/eval_logs/
+backend/data/models/**/checkpoints/
+backend/data/models/**/events.out.tfevents.*
+wandb/
+runs/
+ppo_logs*/
+checkpoints*/
+best_models*/
+eval_logs*/
+
+# Large or irrelevant local assets
+*.tar.gz
+*.pkl
+*.pt
+*.h5
+*.onnx
+*.pb
+*.mp4
+*.mkv
+*.webm
+*.gif
+
+# OS files
+.DS_Store
+Thumbs.db

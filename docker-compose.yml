@@ -1,0 +1,28 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      HF_MODEL_REPO: Rushisagar221/pokerforge-bots
+      POKERFORGE_REQUIRE_MODELS: "0"
+    volumes:
+      - ./backend/data/models:/app/backend/data/models:ro
+      - ./backend/data/eval:/app/backend/data/eval:ro
+      - ./backend/logs:/app/backend/logs
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SERVER_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_SERVER_URL: http://localhost:8000

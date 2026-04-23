@@ -1,0 +1,10 @@
+fastapi==0.118.0
+uvicorn[standard]==0.23.2
+python-socketio==5.14.2
+pydantic==2.9.2  # Upgraded for compat
+stable-baselines3[extra]==2.7.0
+gymnasium==1.2.1
+numpy==2.2.6
+matplotlib==3.10.5
+torch==2.6.0
+treys

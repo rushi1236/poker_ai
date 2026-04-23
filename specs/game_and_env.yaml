@@ -1,0 +1,194 @@
+spec:
+  name: game_and_env
+  version: "1.0"
+  status: draft
+  owners:
+    - backend
+    - training
+  summary: >
+    Align the production poker engine and the training environment so the project
+    trains on abstractions that preserve the strategic structure of the real game
+    without attempting an academic-scale full poker solver rewrite.
+
+project_position:
+  production_source_of_truth:
+    file: backend/core/game.py
+    reason: >
+      This is the real heads-up engine used for alternating actions, dealer rotation,
+      settlement, pot accounting, and game-state generation. Evaluation must continue
+      to use this file as the authoritative rules engine.
+  training_source_of_truth:
+    file: backend/core/poker_env.py
+    reason: >
+      This is the reinforcement-learning environment. It must become a closer
+      abstraction of backend/core/game.py, but it should remain lightweight enough
+      for PPO training on current hardware.
+  non_goals:
+    - "Do not attempt NFSP in this spec."
+    - "Do not migrate to RLCard in this spec."
+    - "Do not attempt billion-sample AlphaHoldem-scale training."
+    - "Do not switch to continuous bet sizing in this spec."
+
+current_state:
+  existing_scripts:
+    - path: backend/core/game.py
+      role: Production poker engine and table state machine.
+    - path: backend/core/poker_env.py
+      role: Training environment with simplified one-sided opponent response.
+    - path: backend/core/hand_evaluator.py
+      role: Hand ranking and showdown support.
+    - path: backend/core/settlement.py
+      role: Pot settlement helpers for production game.
+    - path: backend/training/train_medium.py
+      role: Medium PPO training entrypoint.
+    - path: backend/training/train_hard.py
+      role: Hard PPO training entrypoint.
+    - path: backend/tests/unit/test_game.py
+      role: Production-engine regression coverage.
+    - path: backend/tests/unit/test_poker_env.py
+      role: Training-env regression coverage.
+  known_limitations:
+    - "Training env action space is still too coarse for strong heads-up strategy."
+    - "Reward shaping has historically made passive call/check behavior too safe."
+    - "Training env and production engine still do not share a unified state encoder."
+    - "Position and facing-bet context are underrepresented in the current observation."
+
+target_architecture:
+  guiding_principles:
+    - "Keep backend/core/game.py as the production rules source of truth."
+    - "Use compact abstractions needed for this project, not academic overreach."
+    - "Prefer shared encoding/action modules over duplicated logic."
+    - "Favor chip-EV-aligned rewards over dense proxy rewards."
+  environment_contract:
+    action_space:
+      type: discrete
+      rationale: >
+        Move beyond the current 3-action abstraction so the policy can express
+        initiative and pressure without requiring continuous bet sizing.
+      target_actions:
+        - fold
+        - check_or_call
+        - raise_half_pot
+        - raise_pot
+        - all_in
+    observation_contract:
+      strategy: compact_structured_vector
+      note: >
+        Do not jump directly to a full 54-d one-hot RLCard-style encoding in v1.
+        Add only the features necessary to remove the current blind spots.
+      required_fields:
+        - hero_hole_cards
+        - community_cards
+        - hero_stack
+        - villain_stack
+        - pot
+        - hero_current_bet
+        - villain_current_bet
+        - to_call
+        - street
+        - button_or_position_flag
+        - legal_action_mask
+    parity_requirements_with_game:
+      - same_blinds_and_buyin_defaults
+      - same_dealer_rotation_semantics
+      - same_street_progression_order
+      - same_raise_cap_policy_if_used
+      - same_terminal_chip_accounting_direction
+  reward_contract:
+    objective: maximize_realized_chip_ev
+    allowed_auxiliary_terms:
+      - small_preflop_discipline_bonus
+      - small_illegal_action_penalty
+      - small_timeout_penalty
+    prohibited_patterns:
+      - "Any shaping that makes passive calling positive in most neutral states."
+      - "Any large per-action bonus that dominates showdown outcome."
+      - "Any reward term whose sign is not monotone with chip EV."
+  training_diagnostics_required:
+    - policy_entropy
+    - action_distribution_per_checkpoint
+    - average_hand_length
+    - showdown_rate
+    - fold_rate
+    - raise_rate
+    - reward_component_breakdown
+
+implementation_mapping:
+  modify_existing:
+    - path: backend/core/game.py
+      purpose:
+        - keep production semantics authoritative
+        - expose any missing state fields needed by shared encoders
+        - expose legal action metadata if required by evaluation/training adapters
+    - path: backend/core/poker_env.py
+      purpose:
+        - upgrade action abstraction from 3 actions to 5 actions
+        - add missing observation features needed for position and betting context
+        - reduce reward-shaping exploitability
+        - emit diagnostics needed to detect entropy collapse and passive-policy collapse
+    - path: backend/core/hand_evaluator.py
+      purpose:
+        - remain canonical showdown evaluator for both training and production checks
+    - path: backend/training/train_medium.py
+      purpose:
+        - consume the upgraded env contract
+        - log entropy and action distribution during training
+    - path: backend/training/train_hard.py
+      purpose:
+        - consume the upgraded env contract
+        - fail hard if frozen medium opponent cannot be loaded
+        - log entropy and action distribution during training
+    - path: backend/tests/unit/test_game.py
+      purpose:
+        - cover rules invariants that env parity depends on
+    - path: backend/tests/unit/test_poker_env.py
+      purpose:
+        - cover the upgraded action and observation contracts
+  create_if_missing:
+    - path: backend/core/state_encoder.py
+      purpose: Shared state encoding between training env and PPO bot inference.
+    - path: backend/core/action_abstraction.py
+      purpose: Shared mapping from abstract actions to concrete bet targets.
+    - path: backend/core/game_env_adapter.py
+      purpose: >
+        Thin adapter for extracting production-like state features from PokerTable
+        for parity checks and future env alignment tests.
+    - path: backend/tools/validate_env_game_parity.py
+      purpose: Compare env rollouts and production-engine invariants on sampled hands.
+    - path: backend/tools/profile_action_distribution.py
+      purpose: Summarize fold/check-call/raise/all-in frequencies from trained policies.
+    - path: backend/tests/unit/test_state_encoder.py
+      purpose: Ensure a single canonical encoder produces stable features.
+    - path: backend/tests/unit/test_action_abstraction.py
+      purpose: Ensure abstract actions map to legal and monotone bet sizes.
+    - path: backend/tests/integration/test_env_game_parity.py
+      purpose: Validate that the training env preserves critical production semantics.
+
+acceptance_criteria:
+  correctness:
+    - "Production engine remains the only source of truth for real hand resolution."
+    - "Training env legal actions match the intended abstract policy contract."
+    - "No observation mismatch between training and bot inference."
+  learning_health:
+    - "Policy entropy does not collapse immediately during training."
+    - "Raise-capable actions are exercised during training."
+    - "Average hand length stays in a healthy non-degenerate range."
+  implementation_readiness:
+    - "All missing shared-logic scripts above exist before tuning begins."
+    - "All env/game parity tests pass before bot retraining begins."
+
+verification_commands:
+  backend_unit:
+    - "cd backend && python -m pytest tests/unit/test_game.py -v"
+    - "cd backend && python -m pytest tests/unit/test_poker_env.py -v"
+  backend_integration:
+    - "cd backend && python -m pytest tests/integration/test_env_game_parity.py -v"
+  diagnostics:
+    - "cd backend && python tools/validate_env_game_parity.py"
+    - "cd backend && python tools/profile_action_distribution.py"
+
+future_work_after_this_spec:
+  - "League training or self-play pools."
+  - "NFSP or CFR-inspired training."
+  - "Richer one-hot or card-union observation encoding if compact encoding plateaus."
+  - "Continuous sizing only if discrete abstraction clearly bottlenecks results."

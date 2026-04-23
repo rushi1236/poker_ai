@@ -1,0 +1,196 @@
+spec:
+  name: frontend
+  version: "1.0"
+  status: draft
+  owners:
+    - frontend
+    - evaluation
+  summary: >
+    Add an interview-ready evaluation dashboard to the existing TypeScript web app
+    so model hierarchy, behavior metrics, and representative hands can be explored
+    without requiring users to inspect backend logs or raw JSON.
+
+project_position:
+  current_ui_focus:
+    - live_play_experience
+    - websocket_gameplay
+    - blog_and_learning_content
+  new_ui_goal:
+    - static_or_server_fetched_evaluation_dashboard
+    - reproducible_report_view_for_interviews
+    - representative_hand_replays
+  non_goals:
+    - "Do not replace the existing play page."
+    - "Do not build a full analytics SaaS."
+    - "Do not require adding a heavy charting dependency if simple SVG components suffice."
+
+current_state:
+  existing_scripts:
+    - path: frontend/pages/index.tsx
+      role: Landing page.
+    - path: frontend/pages/play.tsx
+      role: Live poker table page connected to backend.
+    - path: frontend/pages/blog.tsx
+      role: Educational content page.
+    - path: frontend/components/Replayer.tsx
+      role: Minimal event replayer using a static demo JSON.
+    - path: frontend/components/Table.tsx
+      role: Table presentation component.
+    - path: frontend/components/GameSelector.tsx
+      role: Match setup UI for live play.
+    - path: frontend/hooks/useGameSocket.ts
+      role: WebSocket game-state transport.
+    - path: frontend/store/useGameSocket.ts
+      role: Alternate socket store surface.
+    - path: frontend/package.json
+      role: Confirms there is currently no charting library dependency.
+  current_gaps:
+    - "No dedicated evaluation dashboard page."
+    - "No typed evaluation JSON contract in frontend."
+    - "No static asset sync path from backend reports into frontend public assets."
+    - "Replayer is too minimal for evaluation hand review."
+
+data_contract:
+  source_of_truth:
+    primary: backend/data/eval/evaluation_report.json
+    companion_assets:
+      - backend/data/eval/evaluation_report.md
+      - backend/training/results/winrate_bar.png
+      - backend/training/results/profit_distribution.png
+      - backend/training/results/cumulative_winrate.png
+  frontend_delivery_strategy:
+    preferred: >
+      Export or sync evaluation artifacts into frontend/public/data/eval so the
+      dashboard can render without requiring a live backend API for interview demos.
+    alternate: >
+      If a backend endpoint is later added, keep the JSON schema identical to the
+      static file format so the frontend can switch sources without rewrite.
+  required_frontend_types:
+    - matchup_summary_row
+    - per_seed_metrics
+    - aggregated_metrics
+    - behavioral_profile
+    - game_quality_metrics
+    - robustness_metrics
+    - representative_hand_log
+
+target_user_experience:
+  landing_page:
+    requirement: "Add a prominent navigation path from the home page to evaluation."
+  evaluation_page:
+    required_sections:
+      - hierarchy_badge
+      - summary_table
+      - win_rate_and_bb100_cards
+      - behavioral_breakdown
+      - game_quality_panel
+      - seed_stability_panel
+      - robustness_panel
+      - model_and_checkpoint_metadata
+      - representative_hand_replays
+    tone: "Interview-ready, concise first, technical details expandable."
+  replay_experience:
+    requirements:
+      - step_through_actions
+      - show street transitions
+      - show pot and stack changes
+      - show action labels including raises and 3-bets
+      - support loading real evaluation hand logs, not just demo-hand.json
+
+implementation_mapping:
+  modify_existing:
+    - path: frontend/pages/index.tsx
+      purpose:
+        - add navigation entry to the evaluation dashboard
+    - path: frontend/pages/play.tsx
+      purpose:
+        - optionally cross-link to evaluation dashboard and representative replays
+    - path: frontend/components/Replayer.tsx
+      purpose:
+        - upgrade to support real evaluation replay JSON schema
+        - show pot, street, actor, action, and stack deltas
+    - path: frontend/components/Table.tsx
+      purpose:
+        - reuse visual table primitives in evaluation replay if appropriate
+    - path: frontend/hooks/useGameSocket.ts
+      purpose:
+        - no gameplay change required, but keep game-state types aligned if shared
+    - path: frontend/README.md
+      purpose:
+        - document how to run the evaluation dashboard and where it reads data from
+  create_if_missing:
+    - path: frontend/pages/eval.tsx
+      purpose: Main evaluation dashboard route.
+    - path: frontend/components/eval/EvalHero.tsx
+      purpose: Header card with hierarchy verdict and report metadata.
+    - path: frontend/components/eval/SummaryTable.tsx
+      purpose: Matchup summary table for win rate, bb/100, CI, and verdict.
+    - path: frontend/components/eval/BehaviorPanel.tsx
+      purpose: Display fold/check/call/raise, VPIP, PFR, 3-bet, and aggression metrics.
+    - path: frontend/components/eval/GameQualityPanel.tsx
+      purpose: Display showdown rate, avg pot, avg actions, and quality notes.
+    - path: frontend/components/eval/RobustnessPanel.tsx
+      purpose: Display illegal actions, timeouts, crashes, and seed stability.
+    - path: frontend/components/eval/SeedStabilityTable.tsx
+      purpose: Per-seed breakdown for each matchup.
+    - path: frontend/components/eval/CheckpointMeta.tsx
+      purpose: Show which checkpoints and model paths produced the report.
+    - path: frontend/components/eval/SvgBarChart.tsx
+      purpose: Lightweight chart primitive if no chart library is added.
+    - path: frontend/components/eval/SvgLineChart.tsx
+      purpose: Lightweight chart primitive for seed and convergence views.
+    - path: frontend/lib/evaluationTypes.ts
+      purpose: TypeScript types for the evaluation JSON schema.
+    - path: frontend/lib/loadEvaluation.ts
+      purpose: Shared loader for static evaluation artifacts.
+    - path: frontend/public/data/eval/evaluation_report.json
+      purpose: Synced backend evaluation artifact for static dashboard rendering.
+    - path: frontend/public/data/eval/representative_hands.json
+      purpose: Replay-ready hand logs exported from backend evaluation.
+    - path: frontend/scripts/sync_eval_assets.mjs
+      purpose: Copy backend evaluation JSON, charts, and replay data into frontend/public.
+    - path: frontend/tests/eval-page-smoke.md
+      purpose: If no frontend test harness exists yet, document smoke-test steps here first.
+  backend_dependencies_to_create_if_missing:
+    - path: backend/tools/export_eval_bundle.py
+      purpose: >
+        Export evaluation_report.json plus representative hand logs into a frontend-
+        consumable bundle before frontend sync runs.
+
+visual_and_interaction_constraints:
+  charts:
+    default_strategy: "Use simple SVG/HTML charts first because no chart library is installed."
+    optional_upgrade: "If charts become too cumbersome, add a lightweight chart dependency later."
+  responsiveness:
+    - mobile_summary_cards
+    - scrollable_tables_on_small_screens
+    - no hidden critical metrics on mobile
+  data_loading:
+    - "Graceful empty state if report assets are missing."
+    - "Clear last-generated timestamp."
+    - "No hard dependency on live WebSocket connection."
+
+acceptance_criteria:
+  page_level:
+    - "/eval loads from static evaluation assets."
+    - "Home page links to /eval."
+    - "Evaluation page renders hierarchy, matchup table, and seed stability."
+    - "Representative hand replay works from exported evaluation data."
+  content_level:
+    - "All backend summary metrics needed for interviews are visible without opening raw JSON."
+    - "The dashboard clearly states checkpoint metadata and report generation date."
+  operational:
+    - "If sync script has not been run, the page shows a helpful missing-data message."
+
+verification_commands:
+  frontend_dev:
+    - "cd frontend && npm run dev"
+  asset_sync:
+    - "cd frontend && node scripts/sync_eval_assets.mjs"
+  manual_smoke:
+    - "Open /eval and verify summary table, behavior panel, and replay panel render."
+
+future_work_after_this_spec:
+  - "Matchup drill-down pages."
+  - "Interactive seed filter."
+  - "Downloadable PDF-style report view."

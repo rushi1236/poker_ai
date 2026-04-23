@@ -1,0 +1,282 @@
+spec:
+  name: bots
+  version: "1.0"
+  status: draft
+  owners:
+    - backend
+    - evaluation
+  summary: >
+    Define bot hierarchy, checkpoint promotion rules, evaluation metrics,
+    statistical validation, and reporting requirements so the project can
+    defend Easy < Medium < Hard with reproducible evidence.
+
+project_position:
+  goal_hierarchy:
+    - easy_is_rule_based_baseline
+    - medium_is_first_trained_policy
+    - hard_is_stronger_policy_than_medium
+  philosophy:
+    - "Evaluation is part of the bot system, not an afterthought."
+    - "Promotion decisions must come from PokerTable evaluation, not final checkpoint name."
+    - "Behavior metrics matter alongside win rate."
+  non_goals:
+    - "Do not claim Nash-equilibrium quality."
+    - "Do not rely on one lucky seed or one lucky checkpoint."
+
+current_state:
+  existing_scripts:
+    - path: backend/bots/base_bot.py
+      role: Shared state normalization, observation encoding, RL/fallback helpers.
+    - path: backend/bots/easy_bot.py
+      role: Heuristic baseline policy.
+    - path: backend/bots/medium_bot.py
+      role: PPO medium policy plus fallback heuristic.
+    - path: backend/bots/hard_bot.py
+      role: PPO hard policy plus fallback heuristic.
+    - path: backend/bots/bots.py
+      role: Global model loading and create_bot factory.
+    - path: backend/evaluation/tournament.py
+      role: Head-to-head match execution on PokerTable.
+    - path: backend/evaluation/metrics.py
+      role: Current win-rate and bb/100 aggregation.
+    - path: backend/evaluation/report.py
+      role: Current markdown/json evaluation reporting.
+    - path: backend/tools/head_to_head.py
+      role: Manual head-to-head runner and chart/report generator.
+    - path: backend/tools/generate_report.py
+      role: Existing evaluation report generator.
+    - path: backend/training/train_medium.py
+      role: Medium training entrypoint.
+    - path: backend/training/train_hard.py
+      role: Hard training entrypoint.
+    - path: backend/tests/unit/test_bots.py
+      role: Bot unit coverage.
+    - path: backend/tests/integration/test_bots_vs_bots.py
+      role: Historical bot-vs-bot integration checks.
+    - path: backend/tests/integration/test_evaluation.py
+      role: Evaluation pipeline integration checks.
+  observed_current_risks:
+    - "Hard and medium can collapse to nearly identical call/check-heavy policies."
+    - "Final checkpoint can be worse than best checkpoint."
+    - "Evaluation report still contains temporary debug prints that must be removed later."
+    - "Current evaluation metrics are not rich enough for interview-quality reporting."
+
+metric_contract:
+  win_loss:
+    - key: win_rate
+      definition: "Hands won divided by hands played, ties counted explicitly."
+      target:
+        hard_vs_medium: "> 55%"
+    - key: bb_per_100
+      definition: "Net profit in big blinds per 100 hands, big blind = 20 chips."
+      target:
+        hard_vs_medium: "> +8"
+    - key: win_rate_ci_95
+      definition: "95% confidence interval on observed win rate."
+      target:
+        all_matchups: "Must exclude 50% for any hierarchy claim."
+    - key: seed_std
+      definition: "Standard deviation of win rate across seeds."
+      target:
+        all_matchups: "< 3%"
+  behavioral:
+    - key: fold_pct_decision
+      definition: "Folds divided by total decisions."
+    - key: check_pct_decision
+      definition: "Checks divided by total decisions."
+    - key: call_pct_decision
+      definition: "Calls divided by total decisions."
+    - key: raise_pct_decision
+      definition: "Raises divided by total decisions."
+      target:
+        hierarchy: "easy < medium < hard"
+    - key: aggression_pct
+      definition: "(bet + raise) / (bet + raise + call)"
+      target:
+        hierarchy: "easy < medium < hard"
+    - key: aggression_factor
+      definition: "(bet + raise) / max(call, 1)"
+    - key: vpip
+      definition: "Voluntarily put money in pot preflop, excluding forced blinds."
+    - key: pfr
+      definition: "Preflop raise frequency over preflop opportunities."
+      target:
+        hierarchy: "easy < medium < hard"
+    - key: three_bet_pct
+      definition: "Preflop re-raise frequency when facing a raise."
+      target:
+        hierarchy: "easy < medium < hard"
+    - key: fold_to_raise_pct
+      definition: "Fold frequency when facing a raise."
+  game_quality:
+    - key: showdown_rate
+      definition: "Hands reaching showdown divided by hands played."
+      target:
+        healthy_range: "45% to 75% in heads-up evaluation"
+    - key: avg_pot
+      definition: "Average final pot size per hand."
+    - key: avg_actions
+      definition: "Average number of actions per hand."
+      target:
+        healthy_range: "6 to 14"
+    - key: avg_three_bet_frequency
+      definition: "Observed 3-bet frequency aggregated by matchup."
+  statistical_validation:
+    - key: p_value
+      definition: "Significance of winner advantage versus 50% baseline or paired profitability."
+      target:
+        hard_vs_medium: "< 0.05"
+    - key: effect_size
+      definition: "Cohen's h or equivalent practical effect-size measure."
+      target:
+        hard_vs_medium: "> 0.1"
+    - key: total_hands
+      definition: "Hands per matchup aggregated across seeds."
+      target:
+        standard_run: "3000 hands per pairing"
+  robustness:
+    - key: illegal_action_rate
+      definition: "Illegal bot actions divided by attempted actions."
+      target:
+        all_bots: "0%"
+    - key: timeout_rate
+      definition: "Hands hitting the action-cap safety stop."
+      target:
+        all_matchups: "< 1%"
+    - key: crash_rate
+      definition: "Match or hand exceptions divided by hands run."
+      target:
+        all_matchups: "0%"
+
+report_contract:
+  required_sections:
+    - hierarchy_validation
+    - win_rate_summary
+    - behavioral_analysis
+    - game_quality
+    - statistical_validation
+    - checkpoint_metadata
+    - per_seed_breakdown
+  mandatory_claims_before_promotion:
+    - "medium > easy"
+    - "hard > easy"
+    - "hard > medium"
+    - "hard > medium must hold on win rate and bb/100"
+    - "hard > medium should also hold on raise_pct, pfr, and three_bet_pct"
+
+checkpoint_policy:
+  evaluate_candidates:
+    - data/models/medium/ppo_medium_final.zip
+    - data/models/hard/ppo_hard_final.zip
+    - data/models/hard/best/best_model.zip
+  promotion_rule:
+    description: >
+      The published hard checkpoint must be whichever candidate wins the full
+      PokerTable-based evaluation, not automatically the latest saved file.
+    gates:
+      - "hard_vs_medium win rate > 55%"
+      - "hard_vs_medium bb/100 > +8"
+      - "p < 0.05"
+      - "seed std < 3%"
+      - "illegal action rate = 0%"
+      - "crash rate = 0%"
+
+implementation_mapping:
+  modify_existing:
+    - path: backend/bots/base_bot.py
+      purpose:
+        - keep state standardization aligned with production game state
+        - expose behavior instrumentation hooks if needed
+    - path: backend/bots/easy_bot.py
+      purpose:
+        - preserve deterministic baseline semantics
+        - optionally emit richer action labels for evaluation instrumentation
+    - path: backend/bots/medium_bot.py
+      purpose:
+        - preserve PPO path and support behavior instrumentation
+    - path: backend/bots/hard_bot.py
+      purpose:
+        - preserve PPO path and support behavior instrumentation
+    - path: backend/bots/bots.py
+      purpose:
+        - load candidate checkpoints
+        - expose model metadata cleanly
+        - support promotion flow without brittle manual renaming
+    - path: backend/evaluation/tournament.py
+      purpose:
+        - record per-action logs, seat position, preflop aggression, faced-raise events
+        - keep PokerTable as evaluation engine
+    - path: backend/evaluation/metrics.py
+      purpose:
+        - compute all behavioral, quality, robustness, and statistical metrics above
+    - path: backend/evaluation/report.py
+      purpose:
+        - generate full machine-readable and human-readable reports
+        - remove temporary debug prints before release
+    - path: backend/tools/head_to_head.py
+      purpose:
+        - compare selected checkpoints
+        - print human-readable diagnostics before promotion
+    - path: backend/tools/generate_report.py
+      purpose:
+        - either absorb into the new evaluation pipeline or be deprecated cleanly
+    - path: backend/training/train_medium.py
+      purpose:
+        - emit training-time entropy and action-mix logs
+    - path: backend/training/train_hard.py
+      purpose:
+        - emit training-time entropy and action-mix logs
+        - fail if frozen medium is unavailable
+    - path: backend/tests/unit/test_bots.py
+      purpose:
+        - cover new metric-facing bot behavior invariants
+    - path: backend/tests/integration/test_bots_vs_bots.py
+      purpose:
+        - align with production evaluation metrics or deprecate if redundant
+    - path: backend/tests/integration/test_evaluation.py
+      purpose:
+        - cover the richer evaluation outputs
+  create_if_missing:
+    - path: backend/evaluation/behavior.py
+      purpose: Derive action-level behavior features from tournament hand logs.
+    - path: backend/evaluation/statistics.py
+      purpose: Confidence intervals, p-values, effect sizes, seed aggregation.
+    - path: backend/evaluation/schema.py
+      purpose: Typed schema/constants for evaluation JSON output.
+    - path: backend/tools/run_full_evaluation.py
+      purpose: One-command multi-seed full tournament execution.
+    - path: backend/tools/compare_checkpoints.py
+      purpose: Compare final vs best checkpoint before promotion.
+    - path: backend/tools/promote_checkpoint.py
+      purpose: Promote the best-performing checkpoint into canonical bot paths.
+    - path: backend/tests/integration/test_checkpoint_selection.py
+      purpose: Ensure promotion never picks a weaker checkpoint.
+    - path: backend/tests/integration/test_metric_definitions.py
+      purpose: Verify formulas for vpip, pfr, 3-bet, aggression, and robustness metrics.
+
+acceptance_criteria:
+  hierarchy:
+    - "hard > medium > easy on win rate"
+    - "hard > medium > easy on bb/100"
+    - "hard > medium > easy on raise_pct"
+    - "hard > medium > easy on pfr"
+    - "hard > medium > easy on three_bet_pct"
+  significance:
+    - "All reported hierarchy claims include CI and p-value."
+    - "Any public hard > medium claim must have p < 0.05."
+  reliability:
+    - "Seed-to-seed win-rate std stays below 3%."
+    - "Illegal actions remain at 0%."
+    - "Crashes remain at 0%."
+
+verification_commands:
+  quick_checks:
+    - "cd backend && python -m pytest tests/unit/test_bots.py -v"
+    - "cd backend && python -m pytest tests/integration/test_evaluation.py -v"
+  full_checks:
+    - "cd backend && python tools/run_full_evaluation.py"
+    - "cd backend && python tools/compare_checkpoints.py"
+
+future_work_after_this_spec:
+  - "League evaluation across more than three policy levels."
+  - "Calibration of exploitability-style metrics if a stronger baseline is added."

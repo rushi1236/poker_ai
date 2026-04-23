@@ -1,0 +1,14 @@
+{
+  "table_id": "demo-123",
+  "events": [
+    {"type":"create_table","players":["You","Shadow Shark"], "pot":0},
+    {"type":"deal","to":0,"cards":["K♠","8♦"]},
+    {"type":"deal","to":1,"cards":["4♠","3♥"]},
+    {"type":"flop","cards":["A♦","Q♠","8♣"]},
+    {"type":"turn","card":"9♠"},
+    {"type":"river","card":"9♥"},
+    {"type":"action","player":0,"action":"raise","amount":10},
+    {"type":"action","player":1,"action":"call","amount":10},
+    {"type":"showdown","winner":0,"reason":"higher_hand"}
+  ]
+}

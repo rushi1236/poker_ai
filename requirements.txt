@@ -1,6 +1,3 @@
-numpy>=1.26
-pandas>=2.1
-scikit-learn>=1.3
-joblib>=1.3
-pytest>=8.4
-graphviz>=0.22  # optional, for module flow diagram
+# Convenience wrapper for backend dependencies.
+# Frontend dependencies live in frontend/package.json.
+-r backend/requirements.txt
